@@ -894,4 +894,4 @@ Grafana сконфигурирована на работу по подпути `
 * Тестовый сайт: <http://pc-master-bgm.ru/>
 * Grafana: <http://pc-master-bgm.ru/grafana/>
 * Тестовый nginx: <http://pc-master-bgm.ru/test>
-* CI/CD: <https://github.com/mia-devops-diplom/test-site/actions>
+* CI/CD: <https://github.com/mia-devops-diplom/actions>
