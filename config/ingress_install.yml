@@ -1,0 +1,79 @@
+---
+- name: Install ingress-nginx on control plane
+  hosts: kube_control_plane
+  become: true
+
+  vars:
+    ingress_namespace: ingress-nginx
+    ingress_release: ingress-nginx
+    helm_repo_url: https://kubernetes.github.io/ingress-nginx
+    chart_version: "4.15.1"
+    kubeconfig: /etc/kubernetes/admin.conf
+    ingress_http_port: 80
+    ingress_https_port: 443
+
+  tasks:
+    - name: Check helm is installed
+      command: /usr/local/bin/helm version --short
+      changed_when: false
+      register: helm_check
+
+    - name: Add ingress-nginx helm repository
+      command:
+        cmd: >
+          /usr/local/bin/helm repo add ingress-nginx {{ helm_repo_url }}
+          --force-update --kubeconfig {{ kubeconfig }}
+      changed_when: true
+
+    - name: Update helm repositories
+      command:
+        cmd: /usr/local/bin/helm repo update --kubeconfig {{ kubeconfig }}
+      changed_when: true
+
+    - name: Install / upgrade ingress-nginx release
+      command:
+        cmd: >
+          /usr/local/bin/helm upgrade --install {{ ingress_release }}
+          ingress-nginx/ingress-nginx
+          --namespace {{ ingress_namespace }}
+          --create-namespace
+          --kubeconfig {{ kubeconfig }}
+          {{ '--version ' ~ chart_version if chart_version | length > 0 else '' }}
+          --set controller.kind=DaemonSet
+          --set controller.hostPort.enabled=true
+          --set controller.hostPort.ports.http={{ ingress_http_port }}
+          --set controller.hostPort.ports.https={{ ingress_https_port }}
+          --set controller.service.type=ClusterIP
+          --set controller.tolerations[0].key=node-role.kubernetes.io/control-plane
+          --set controller.tolerations[0].operator=Exists
+          --set controller.tolerations[0].effect=NoSchedule
+          --set controller.tolerations[1].key=node-role.kubernetes.io/master
+          --set controller.tolerations[1].operator=Exists
+          --set controller.tolerations[1].effect=NoSchedule
+          --set controller.admissionWebhooks.enabled=false
+      register: helm_install
+      changed_when: "'has upgraded' in helm_install.stdout or 'has installed' in helm_install.stdout"
+
+    - name: Wait for ingress-nginx controller to be ready
+      command:
+        cmd: >
+          kubectl --kubeconfig {{ kubeconfig }}
+          -n {{ ingress_namespace }}
+          rollout status ds/{{ ingress_release }}-controller --timeout=300s
+      changed_when: false
+      register: rollout
+      until: rollout.rc == 0
+      retries: 3
+      delay: 15
+
+    - name: Show controller daemonset and pods
+      command:
+        cmd: >
+          kubectl --kubeconfig {{ kubeconfig }}
+          -n {{ ingress_namespace }} get ds,pods -o wide
+      changed_when: false
+      register: ctrl_info
+
+    - name: Print controller status
+      debug:
+        var: ctrl_info.stdout_lines

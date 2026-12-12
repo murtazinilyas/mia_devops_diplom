@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mia-devops-diplom-test-site
+  labels:
+    app: mia-devops-diplom-test-site
+    version: "APP_VERSION"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: mia-devops-diplom-test-site
+  template:
+    metadata:
+      labels:
+        app: mia-devops-diplom-test-site
+    spec:
+      imagePullSecrets:
+        - name: ycr-cred
+      containers:
+        - name: site
+          image: IMAGE_PLACEHOLDER
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mia-devops-diplom-test-site
+  labels:
+    app: mia-devops-diplom-test-site
+spec:
+  type: NodePort
+  selector:
+    app: mia-devops-diplom-test-site
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 31000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mia-devops-diplom-site
+  namespace: default
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: pc-master-bgm.ru
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mia-devops-diplom-test-site
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana
+  namespace: monitoring
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: pc-master-bgm.ru
+      http:
+        paths:
+          - path: /grafana(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: prometheus-grafana
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mia-nginx-static
+  namespace: mia-devops-diplom-test-app
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: pc-master-bgm.ru
+      http:
+        paths:
+          - path: /test(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: mia-nginx-static
+                port:
+                  number: 80

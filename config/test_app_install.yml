@@ -1,0 +1,155 @@
+---
+- name: Deploy static nginx app to Kubernetes
+  hosts: kube_control_plane
+  become: true
+
+  vars:
+    app_namespace: mia-devops-diplom-test-app
+    app_name: mia-nginx-static
+    app_nodeport: 30880
+    kubeconfig: /etc/kubernetes/admin.conf
+    app_replicas: 2
+    app_image: nginx:1.27-alpine
+
+  tasks:
+    - name: Create application namespace
+      command:
+        cmd: >
+          kubectl --kubeconfig {{ kubeconfig }} create ns {{ app_namespace }}
+      register: ns_create
+      changed_when: "'created' in ns_create.stdout"
+      failed_when: ns_create.rc != 0 and 'already exists' not in ns_create.stderr
+
+    - name: Render index.html
+      copy:
+        dest: /tmp/nginx-index.html
+        mode: "0644"
+        content: |
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <meta charset="utf-8">
+            <title>{{ app_name }} on Kubernetes</title>
+            <style>
+              body { font-family: sans-serif; display: flex; justify-content: center;
+                     align-items: center; height: 100vh; margin: 0; background: #1a1a2e; }
+              h1 { color: #16f4b9; }
+            </style>
+          </head>
+          <body><h1>Hello from Murtazin Ilyas!</h1></body>
+          </html>
+
+    - name: Create ConfigMap with static page
+      shell:
+        cmd: >
+          kubectl --kubeconfig {{ kubeconfig }}
+          -n {{ app_namespace }} create configmap {{ app_name }}-page
+          --from-file=index.html=/tmp/nginx-index.html
+          --dry-run=client -o yaml | kubectl apply -f -
+      register: cm_create
+      changed_when: "'configured' in cm_create.stdout or cm_create.stdout is search('created')"
+
+    - name: Render manifests
+      copy:
+        dest: /tmp/{{ app_name }}.yaml
+        mode: "0644"
+        content: |
+          ---
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: {{ app_name }}
+            namespace: {{ app_namespace }}
+            labels:
+              app: {{ app_name }}
+          spec:
+            replicas: {{ app_replicas }}
+            selector:
+              matchLabels:
+                app: {{ app_name }}
+            template:
+              metadata:
+                labels:
+                  app: {{ app_name }}
+              spec:
+                containers:
+                  - name: nginx
+                    image: {{ app_image }}
+                    ports:
+                      - containerPort: 80
+                        name: http
+                    resources:
+                      requests:
+                        cpu: 50m
+                        memory: 64Mi
+                      limits:
+                        cpu: 200m
+                        memory: 128Mi
+                    volumeMounts:
+                      - name: page
+                        mountPath: /usr/share/nginx/html
+                  - name: nginx-exporter
+                    image: nginx/nginx-prometheus-exporter:1.4.1
+                    args:
+                      - --nginx.scrape-uri=http://localhost/stub_status
+                    ports:
+                      - containerPort: 9113
+                        name: http-metrics
+                    resources:
+                      requests:
+                        cpu: 20m
+                        memory: 32Mi
+                      limits:
+                        cpu: 100m
+                        memory: 64Mi
+                volumes:
+                  - name: page
+                    configMap:
+                      name: {{ app_name }}-page
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: {{ app_name }}
+            namespace: {{ app_namespace }}
+            labels:
+              app: {{ app_name }}
+          spec:
+            type: NodePort
+            selector:
+              app: {{ app_name }}
+            ports:
+              - name: http
+                port: 80
+                targetPort: http
+                nodePort: {{ app_nodeport }}
+
+    - name: Apply manifests
+      command:
+        cmd: kubectl --kubeconfig {{ kubeconfig }} apply -f /tmp/{{ app_name }}.yaml
+      register: apply_res
+      changed_when: "'created' in apply_res.stdout or 'configured' in apply_res.stdout"
+
+    - name: Wait for deployment to be available
+      command:
+        cmd: >
+          kubectl --kubeconfig {{ kubeconfig }}
+          -n {{ app_namespace }} wait --for=condition=Available
+          deployment/{{ app_name }} --timeout=300s
+      register: deploy_wait
+      changed_when: false
+      retries: 3
+      delay: 10
+      until: deploy_wait.rc == 0
+
+    - name: Get nodes for access
+      command:
+        cmd: kubectl --kubeconfig {{ kubeconfig }} get nodes -o wide
+      register: nodes_info
+      changed_when: false
+
+    - name: Deployment summary
+      debug:
+        msg: >-
+          App deployed: http://<public_ip_of_any_node>:{{ app_nodeport }}
+          (nodes: {{ nodes_info.stdout_lines | join(' | ') }})

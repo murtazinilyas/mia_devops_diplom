@@ -1,0 +1,264 @@
+---
+- name: Create CI/CD deployer ServiceAccount and export external kubeconfig
+  hosts: kube_control_plane
+  become: true
+
+  vars:
+    sa_name: github-deployer
+    sa_namespace: default
+    api_port: 6443
+    kubeconfig: /etc/kubernetes/admin.conf
+    kubeconfig_out: /tmp/{{ sa_name }}-kubeconfig
+    kubeconfig_out_b64: /tmp/{{ sa_name }}-kubeconfig.b64
+    local_fetch_dir: "/home/van/homeworks/yc_dip/.secrets"
+    api_public_ip: ""
+    ycr_json_key_file: "/home/van/homeworks/yc_dip/.secrets/key.json"
+    ycr_pull_secret: ycr-cred
+
+  tasks:
+    - name: Ensure ServiceAccount exists
+      shell: >
+        kubectl --kubeconfig {{ kubeconfig }} -n {{ sa_namespace }}
+        create sa {{ sa_name }} --dry-run=client -o yaml | kubectl apply -f -
+      register: sa_apply
+      changed_when: "'created' in sa_apply.stdout or 'configured' in sa_apply.stdout"
+
+    - name: Apply RBAC (Role + RoleBinding)
+      copy:
+        dest: /tmp/{{ sa_name }}-rbac.yaml
+        mode: "0600"
+        content: |
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: Role
+          metadata:
+            name: {{ sa_name }}
+            namespace: {{ sa_namespace }}
+          rules:
+            - apiGroups: ["apps"]
+              resources: ["deployments"]
+              verbs: ["get", "list", "watch", "create", "update", "patch"]
+            - apiGroups: ["apps"]
+              resources: ["replicasets"]
+              verbs: ["get", "list", "watch"]
+            - apiGroups: [""]
+              resources: ["services", "configmaps", "secrets"]
+              verbs: ["get", "list", "watch", "create", "update", "patch"]
+            - apiGroups: [""]
+              resources: ["pods"]
+              verbs: ["get", "list", "watch"]
+            # CI применяет Ingress из k8s/deployment.yaml (маршрут "/" -> сайт)
+            - apiGroups: ["networking.k8s.io"]
+              resources: ["ingresses"]
+              verbs: ["get", "list", "watch", "create", "update", "patch"]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata:
+            name: {{ sa_name }}
+            namespace: {{ sa_namespace }}
+          subjects:
+            - kind: ServiceAccount
+              name: {{ sa_name }}
+              namespace: {{ sa_namespace }}
+          roleRef:
+            kind: Role
+            name: {{ sa_name }}
+            apiGroup: rbac.authorization.k8s.io
+          ---
+          # Права на Ingress в namespace Grafana (маршрут /grafana)
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: Role
+          metadata:
+            name: {{ sa_name }}
+            namespace: monitoring
+          rules:
+            - apiGroups: ["networking.k8s.io"]
+              resources: ["ingresses"]
+              verbs: ["get", "list", "watch", "create", "update", "patch"]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata:
+            name: {{ sa_name }}
+            namespace: monitoring
+          subjects:
+            - kind: ServiceAccount
+              name: {{ sa_name }}
+              namespace: {{ sa_namespace }}
+          roleRef:
+            kind: Role
+            name: {{ sa_name }}
+            apiGroup: rbac.authorization.k8s.io
+          ---
+          # Права на Ingress в namespace тестового приложения (маршрут /test)
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: Role
+          metadata:
+            name: {{ sa_name }}
+            namespace: mia-devops-diplom-test-app
+          rules:
+            - apiGroups: ["networking.k8s.io"]
+              resources: ["ingresses"]
+              verbs: ["get", "list", "watch", "create", "update", "patch"]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata:
+            name: {{ sa_name }}
+            namespace: mia-devops-diplom-test-app
+          subjects:
+            - kind: ServiceAccount
+              name: {{ sa_name }}
+              namespace: {{ sa_namespace }}
+          roleRef:
+            kind: Role
+            name: {{ sa_name }}
+            apiGroup: rbac.authorization.k8s.io
+
+    - name: Apply RBAC manifest
+      command: kubectl --kubeconfig {{ kubeconfig }} apply -f /tmp/{{ sa_name }}-rbac.yaml
+      register: rbac_apply
+      changed_when: "'created' in rbac_apply.stdout or 'configured' in rbac_apply.stdout"
+
+    - name: Apply token secret
+      copy:
+        dest: /tmp/{{ sa_name }}-token-secret.yaml
+        mode: "0600"
+        content: |
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: {{ sa_name }}-token
+            namespace: {{ sa_namespace }}
+            annotations:
+              kubernetes.io/service-account.name: {{ sa_name }}
+          type: kubernetes.io/service-account-token
+
+    - name: Apply token secret manifest
+      command: kubectl --kubeconfig {{ kubeconfig }} apply -f /tmp/{{ sa_name }}-token-secret.yaml
+      register: token_apply
+      changed_when: "'created' in token_apply.stdout or 'configured' in token_apply.stdout"
+
+    - name: Read token from secret (decoded from base64)
+      shell: >
+        kubectl --kubeconfig {{ kubeconfig }}
+        -n {{ sa_namespace }} get secret {{ sa_name }}-token
+        -o jsonpath='{.data.token}' | base64 -d
+      register: token_out
+      changed_when: false
+      retries: 5
+      delay: 2
+      until: token_out.stdout | trim | length > 0
+
+    - name: Validate token format
+      when: not (token_out.stdout | trim is match('^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'))
+      fail:
+        msg: >-
+          Токен из секрета {{ sa_name }}-token не похож на JWT.
+          Проверьте, что секрет создан с аннотацией
+          kubernetes.io/service-account.name: {{ sa_name }}.
+
+    - name: Verify RBAC grants
+      command: >
+        kubectl --kubeconfig {{ kubeconfig }} -n {{ sa_namespace }}
+        auth can-i create deployments
+        --as=system:serviceaccount:{{ sa_namespace }}:{{ sa_name }}
+      register: can_i
+      changed_when: false
+      failed_when: can_i.stdout | trim != 'yes'
+
+    - name: Check YCR API key file exists
+      delegate_to: localhost
+      become: false
+      stat:
+        path: "{{ ycr_json_key_file }}"
+      register: ycr_key_file
+
+    - name: Fail if YCR API key file is missing
+      when: not ycr_key_file.stat.exists
+      fail:
+        msg: >-
+          Файл с API-ключом YCR не найден: {{ ycr_json_key_file }}.
+          Положите api-key.txt уровнем выше плейбука или поправьте
+          переменную ycr_json_key_file.
+
+    - name: Create YCR image pull secret
+      shell: >
+        kubectl --kubeconfig {{ kubeconfig }} -n {{ sa_namespace }}
+        create secret docker-registry {{ ycr_pull_secret }}
+        --docker-server=cr.yandex
+        --docker-username=json_key
+        --docker-password='{{ lookup("file", ycr_json_key_file) | trim }}'
+        --docker-email=deploy@example.com
+        --dry-run=client -o yaml | kubectl apply -f -
+      no_log: true
+
+    - name: Get node public IP from cloud metadata
+      command: >
+        curl -s -H 'Metadata-Flavor:Google'
+        http://169.254.169.254/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip
+      register: public_ip_out
+      changed_when: false
+
+    - name: Define server address
+      set_fact:
+        api_server: >-
+          https://{{ api_public_ip | trim if (api_public_ip | trim | length > 0)
+          else public_ip_out.stdout | trim }}:{{ api_port }}
+
+    - name: Validate public IP
+      when: not (api_server is match('^https://\d+\.\d+\.\d+\.\d+:\d+$'))
+      fail:
+        msg: >-
+          Не удалось получить валидный публичный IP из метаданных
+          (получено: '{{ public_ip_out.stdout | trim }}').
+          Проверьте, что мастеру назначен публичный адрес
+          (yc compute instance add-one-to-one-nat), либо задайте
+          api_public_ip вручную в vars плейбука.
+
+    - name: Render kubeconfig for ServiceAccount
+      copy:
+        dest: "{{ kubeconfig_out }}"
+        mode: "0600"
+        content: |
+          apiVersion: v1
+          kind: Config
+          clusters:
+          - name: cluster
+            cluster:
+              server: {{ api_server }}
+              insecure-skip-tls-verify: true
+          users:
+          - name: {{ sa_name }}
+            user:
+              token: {{ token_out.stdout | trim }}
+          contexts:
+          - name: {{ sa_name }}-context
+            context:
+              cluster: cluster
+              user: {{ sa_name }}
+              namespace: {{ sa_namespace }}
+          current-context: {{ sa_name }}-context
+
+    - name: Encode kubeconfig to base64
+      command: base64 -w0 {{ kubeconfig_out }}
+      register: b64_out
+      changed_when: false
+
+    - name: Save base64 kubeconfig on node
+      copy:
+        dest: "{{ kubeconfig_out_b64 }}"
+        mode: "0600"
+        content: "{{ b64_out.stdout }}"
+
+    - name: Fetch base64 kubeconfig to control machine
+      fetch:
+        src: "{{ kubeconfig_out_b64 }}"
+        dest: "{{ local_fetch_dir }}/"
+        flat: yes
+
+    - name: Deployment summary
+      debug:
+        msg: >-
+          Kubeconfig (server: {{ api_server }}) saved on node: {{ kubeconfig_out_b64 }};
+          fetched to: {{ local_fetch_dir }}/{{ sa_name }}-kubeconfig.b64

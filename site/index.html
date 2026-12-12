@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Ремонт и настройка компьютеров: удаление вирусов, установка Windows, чистка от пыли, восстановление данных. Выезд мастера на дом, гарантия до 2 лет." />
+  <title>Ремонт и настройка компьютеров | ПК-Мастер</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
+  <link rel="canonical" href="https://pc-master-bgm.ru/" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <meta name="theme-color" content="#2563eb" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="ПК-Мастер — ремонт ПК" />
+  <meta property="og:title" content="Ремонт и настройка компьютеров | ПК-Мастер" />
+  <meta property="og:description" content="Удаление вирусов, установка Windows, чистка от пыли, восстановление данных. Выезд мастера на дом, гарантия до 2 лет." />
+  <meta property="og:url" content="https://pc-master-bgm.ru/" />
+  <meta property="og:locale" content="ru_RU" />
+
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Ремонт и настройка компьютеров | ПК-Мастер" />
+  <meta name="twitter:description" content="Удаление вирусов, установка Windows, чистка от пыли, восстановление данных. Выезд мастера на дом, гарантия до 2 лет." />
+
+  <!-- Schema.org -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    "@id": "https://pc-master-bgm.ru/#business",
+    "name": "ПК-Мастер",
+    "description": "Ремонт и настройка компьютеров: удаление вирусов, установка Windows, чистка от пыли, восстановление данных.",
+    "url": "https://pc-master-bgm.ru/",
+    "telephone": "+7 (666) 888-77-66",
+    "email": "mail@mail.ru",
+    "priceRange": "₽₽",
+    "openingHours": "Mo-Su 09:00-21:00",
+    "address": {
+      "@type": "PostalAddress",
+      "addressLocality": "Город",
+      "addressRegion": "Регион",
+      "addressCountry": "RU"
+    },
+    "areaServed": ["Город", "Регион"],
+    "hasOfferCatalog": {
+      "@type": "OfferCatalog",
+      "name": "Услуги по ремонту и настройке ПК",
+      "itemListElement": [
+        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Удаление вирусов" } },
+        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Установка и настройка Windows" } },
+        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Чистка от пыли и замена термопасты" } },
+        { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Восстановление данных" } }
+      ]
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="header">
+    <div class="container header__inner">
+      <a href="index.html" class="logo">
+        <span class="logo__icon"><i data-lucide="monitor"></i></span>
+        <span class="logo__text">ПК-Мастер</span>
+      </a>
+      <nav class="nav" id="nav">
+        <a href="index.html" class="nav__link nav__link--active">Главная</a>
+        <a href="services.html" class="nav__link">Услуги</a>
+        <a href="request.html" class="nav__link">Оставить заявку</a>
+        <a href="#contacts" class="nav__link">Контакты</a>
+      </nav>
+      <a href="request.html" class="btn btn--primary btn--sm header__cta">Вызвать мастера</a>
+      <button class="burger" id="burger" aria-label="Меню">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero__inner">
+        <div class="hero__content">
+          <p class="hero__badge"><i data-lucide="map-pin"></i> город, район</p>
+          <h1 class="hero__title">Ремонт и настройка компьютеров</h1>
+          <p class="hero__subtitle">
+            Диагностика за 30 минут, ремонт в день обращения, гарантия до 2 лет.
+            Выезд мастера на дом или в офис.
+          </p>
+          <div class="hero__actions">
+            <a href="request.html" class="btn btn--primary btn--lg">Оставить заявку</a>
+            <a href="services.html" class="btn btn--outline btn--lg">Смотреть услуги</a>
+          </div>
+          <div class="hero__stats">
+            <div class="stat">
+              <span class="stat__value">16 лет</span>
+              <span class="stat__label">опыта работы</span>
+            </div>
+            <div class="stat">
+              <span class="stat__value">2 000+</span>
+              <span class="stat__label">ремонтов выполнено</span>
+            </div>
+            <div class="stat">
+              <span class="stat__value">2 года</span>
+              <span class="stat__label">гарантия на работы</span>
+            </div>
+          </div>
+        </div>
+        <div class="hero__image">
+          <div class="hero__card">
+            <span class="hero__card-icon"><i data-lucide="wrench"></i></span>
+            <p>Ремонт любой сложности</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Advantages -->
+    <section class="section">
+      <div class="container">
+        <h2 class="section__title">Почему выбирают нас</h2>
+        <p class="section__subtitle">Работаем по городу и району и ценим каждого клиента</p>
+        <div class="cards">
+          <div class="card">
+            <span class="card__icon"><i data-lucide="zap"></i></span>
+            <h3 class="card__title">Быстро</h3>
+            <p class="card__text">Диагностика в день обращения, большинство ремонтов выполняем за 1–2 часа.</p>
+          </div>
+          <div class="card">
+            <span class="card__icon"><i data-lucide="shield-check"></i></span>
+            <h3 class="card__title">С гарантией</h3>
+            <p class="card__text">Даём официальную гарантию до 2 лет на выполненные работы и до 1 года на комплектующие.</p>
+          </div>
+          <div class="card">
+            <span class="card__icon"><i data-lucide="wallet"></i></span>
+            <h3 class="card__title">Честно</h3>
+            <p class="card__text">Стоимость фиксируется до начала работ. Вы платите только за то, что согласовали.</p>
+          </div>
+          <div class="card">
+            <span class="card__icon"><i data-lucide="truck"></i></span>
+            <h3 class="card__title">Выезд на дом</h3>
+            <p class="card__text">Мастер приедет к вам в любую точку города и близлежащих посёлков.</p>
+          </div>
+          <div class="card">
+            <span class="card__icon"><i data-lucide="user-cog"></i></span>
+            <h3 class="card__title">Опытные мастера</h3>
+            <p class="card__text">Специалисты с профильным образованием и сертификатами производителей.</p>
+          </div>
+          <div class="card">
+            <span class="card__icon"><i data-lucide="lock"></i></span>
+            <h3 class="card__title">Конфиденциально</h3>
+            <p class="card__text">Ваши данные под защитой. Не передаём информацию третьим лицам.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Popular services -->
+    <section class="section section--alt">
+      <div class="container">
+        <h2 class="section__title">Популярные услуги</h2>
+        <p class="section__subtitle">Наиболее востребованные услуги по ремонту ПК</p>
+        <div class="services-grid">
+          <a href="services.html" class="service-card">
+            <span class="service-card__icon"><i data-lucide="bug"></i></span>
+            <h3 class="service-card__title">Удаление вирусов</h3>
+            <p class="service-card__text">Очистка от вредоносного ПО, троянов и программ-вымогателей.</p>
+            <span class="service-card__link">Подробнее →</span>
+          </a>
+          <a href="services.html" class="service-card">
+            <span class="service-card__icon"><i data-lucide="settings"></i></span>
+            <h3 class="service-card__title">Настройка Windows</h3>
+            <p class="service-card__text">Установка, настройка и оптимизация операционной системы.</p>
+            <span class="service-card__link">Подробнее →</span>
+          </a>
+          <a href="services.html" class="service-card">
+            <span class="service-card__icon"><i data-lucide="sparkles"></i></span>
+            <h3 class="service-card__title">Чистка от пыли</h3>
+            <p class="service-card__text">Чистка системного блока, замена термопасты, профилактика охлаждения.</p>
+            <span class="service-card__link">Подробнее →</span>
+          </a>
+          <a href="services.html" class="service-card">
+            <span class="service-card__icon"><i data-lucide="battery-charging"></i></span>
+            <h3 class="service-card__title">Замена компонентов</h3>
+            <p class="service-card__text">Замена видеокарты, процессора, БП, жёстких дисков и SSD.</p>
+            <span class="service-card__link">Подробнее →</span>
+          </a>
+          <a href="services.html" class="service-card">
+            <span class="service-card__icon"><i data-lucide="hard-drive"></i></span>
+            <h3 class="service-card__title">Восстановление данных</h3>
+            <p class="service-card__text">Восстановление файлов с повреждённых дисков и флешек.</p>
+            <span class="service-card__link">Подробнее →</span>
+          </a>
+          <a href="services.html" class="service-card">
+            <span class="service-card__icon"><i data-lucide="globe"></i></span>
+            <h3 class="service-card__title">Настройка интернета</h3>
+            <p class="service-card__text">Настройка роутера, Wi-Fi сети и локальной сети в квартире.</p>
+            <span class="service-card__link">Подробнее →</span>
+          </a>
+        </div>
+        <div class="section__center">
+          <a href="services.html" class="btn btn--outline">Все услуги</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="section">
+      <div class="container">
+        <h2 class="section__title">Как мы работаем</h2>
+        <div class="steps">
+          <div class="step">
+            <span class="step__num">1</span>
+            <h3>Оставьте заявку</h3>
+            <p>Заполните форму на сайте или позвоните нам. Опишите проблему.</p>
+          </div>
+          <div class="step">
+            <span class="step__num">2</span>
+            <h3>Согласуем цену</h3>
+            <p>Мастер свяжется с вами, уточнит детали и назовёт стоимость.</p>
+          </div>
+          <div class="step">
+            <span class="step__num">3</span>
+            <h3>Ремонтируем</h3>
+            <p>Проводим диагностику и ремонт в сервисе или с выездом на дом.</p>
+          </div>
+          <div class="step">
+            <span class="step__num">4</span>
+            <h3>Гарантия</h3>
+            <p>Выдаём гарантийный талон на выполненные работы.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="cta">
+      <div class="container cta__inner">
+        <div>
+          <h2 class="cta__title">Нужна помощь с компьютером?</h2>
+          <p class="cta__text">Оставьте заявку — и мастер свяжется с вами в течение 15 минут в рабочее время.</p>
+        </div>
+        <a href="request.html" class="btn btn--light btn--lg">Оставить заявку</a>
+      </div>
+    </section>
+
+    <!-- Contacts -->
+    <section class="section" id="contacts">
+      <div class="container">
+        <h2 class="section__title">Контакты</h2>
+        <div class="contacts">
+          <div class="contact-card">
+            <span class="contact-card__icon"><i data-lucide="phone"></i></span>
+            <h3>Телефон</h3>
+            <p><a href="tel:+79998887766">+7 (999) 888-77-66</a></p>
+            <p>Ежедневно с 9:00 до 21:00</p>
+          </div>
+          <div class="contact-card">
+            <span class="contact-card__icon"><i data-lucide="mail"></i></span>
+            <h3>Почта</h3>
+            <p><a href="mailto:mail@mail.ru">mail@mail.ru</a></p>
+          </div>
+          <div class="contact-card">
+            <span class="contact-card__icon"><i data-lucide="map-pin"></i></span>
+            <p>Выезд по городу и району</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <div>
+        <div class="logo">
+          <span class="logo__icon"><i data-lucide="monitor"></i></span>
+          <span class="logo__text">ПК-Мастер</span>
+        </div>
+        <p class="footer__text">Ремонт и настройка компьютеров.</p>
+      </div>
+      <nav class="footer__nav">
+        <a href="index.html">Главная</a>
+        <a href="services.html">Услуги</a>
+        <a href="request.html">Оставить заявку</a>
+        <a href="#contacts">Контакты</a>
+      </nav>
+    </div>
+    <div class="container footer__bottom">
+      <p>© <span id="year"></span> ПК-Мастер. Все права защищены.</p>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+---
+- name: Install Helm on control plane nodes
+  hosts: kube_control_plane
+
+  vars:
+    helm_version: "3.18.1"
+    helm_arch: "linux-amd64"
+    helm_tmp_dir: /tmp/helm-install
+
+  tasks:
+    - name: Create temporary directory
+      file:
+        path: "{{ helm_tmp_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Download Helm archive
+      get_url:
+        url: "https://mirrors.huaweicloud.com/helm/v{{ helm_version }}/helm-v{{ helm_version }}-{{ helm_arch }}.tar.gz" # Выбрано это зеркало, т.к. основной репозиторий был недоступен
+        dest: "{{ helm_tmp_dir }}/helm.tar.gz"
+        mode: "0644"
+        timeout: 120
+      register: helm_download
+      retries: 5
+      delay: 15
+      until: helm_download is succeeded
+
+    - name: Unpack archive
+      unarchive:
+        src: "{{ helm_tmp_dir }}/helm.tar.gz"
+        dest: "{{ helm_tmp_dir }}"
+        remote_src: true
+
+    - name: Install helm binary
+      copy:
+        src: "{{ helm_tmp_dir }}/{{ helm_arch }}/helm"
+        dest: /usr/local/bin/helm
+        mode: "0755"
+        remote_src: true
+
+    - name: Clean up temporary directory
+      file:
+        path: "{{ helm_tmp_dir }}"
+        state: absent
+
+    - name: Verify installation
+      command: helm version --short
+      changed_when: false
+      register: helm_check
+
+    - name: Show installed version
+      debug:
+        var: helm_check.stdout

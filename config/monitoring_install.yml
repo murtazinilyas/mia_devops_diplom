@@ -1,0 +1,106 @@
+---
+- name: Install kube-prometheus-stack on control plane
+  hosts: kube_control_plane
+  become: true
+
+  vars:
+    monitoring_namespace: monitoring
+    stack_release: prometheus
+    chart_version: "93.5.0"
+    kubeconfig: /etc/kubernetes/admin.conf
+    app_domain: pc-master-bgm.ru
+    app_scheme: https
+    grafana_root_url: "{{ app_scheme }}://{{ app_domain }}/grafana/"
+    prom_retention: 7d
+    prom_retention_size: 2GB
+    prom_request_mem: "512Mi"
+    prom_request_cpu: "250m"
+
+  tasks:
+    - name: Check helm is installed
+      command: /usr/local/bin/helm version --short
+      changed_when: false
+      register: helm_check
+
+    - name: Add prometheus-community helm repository
+      command:
+        cmd: >
+          /usr/local/bin/helm repo add prometheus-community
+          https://prometheus-community.github.io/helm-charts
+          --force-update --kubeconfig {{ kubeconfig }}
+      changed_when: true
+
+    - name: Update helm repositories
+      command:
+        cmd: /usr/local/bin/helm repo update --kubeconfig {{ kubeconfig }}
+      changed_when: true
+
+    - name: Render Grafana values file
+      copy:
+        dest: /tmp/grafana-values.yaml
+        mode: "0644"
+        content: |
+          grafana:
+            grafana.ini:
+              server:
+                domain: "{{ app_domain }}"
+                root_url: "{{ grafana_root_url }}"
+                serve_from_subdomain: false
+
+    - name: Install / upgrade kube-prometheus-stack release
+      command:
+        cmd: >
+          /usr/local/bin/helm upgrade --install {{ stack_release }}
+          prometheus-community/kube-prometheus-stack
+          --namespace {{ monitoring_namespace }}
+          --create-namespace
+          --kubeconfig {{ kubeconfig }}
+          -f /tmp/grafana-values.yaml
+          {{ '--version ' ~ chart_version if chart_version | length > 0 else '' }}
+          --set grafana.adminPassword={{ grafana_admin_password | default('admin')}}
+          --set-string grafana.env.GF_SERVER_ROOT_URL={{ grafana_root_url }}
+          --set-string grafana.env.GF_SERVER_SERVE_FROM_SUBDOMAIN=false
+          --set prometheus.prometheusSpec.retention={{ prom_retention }}
+          --set prometheus.prometheusSpec.retentionSize={{ prom_retention_size }}
+          --set prometheus.resources.requests.memory={{ prom_request_mem }}
+          --set prometheus.resources.requests.cpu={{ prom_request_cpu }}
+          --set alertmanager.resources.requests.memory=128Mi
+          --set alertmanager.resources.requests.cpu=50m
+      register: helm_install
+      changed_when: "'has upgraded' in helm_install.stdout or 'has installed' in helm_install.stdout"
+      no_log: true
+
+    - name: Wait for all deployments in monitoring namespace
+      command:
+        cmd: >
+          kubectl --kubeconfig {{ kubeconfig }}
+          -n {{ monitoring_namespace }}
+          wait --for=condition=Available deployment --all --timeout=600s
+      changed_when: false
+      register: rollout_dep
+      until: rollout_dep.rc == 0
+      retries: 5
+      delay: 20
+
+    - name: Wait for all pods in monitoring namespace to be ready
+      command:
+        cmd: >
+          kubectl --kubeconfig {{ kubeconfig }}
+          -n {{ monitoring_namespace }}
+          wait --for=condition=Ready pod --all --timeout=600s
+      changed_when: false
+      register: rollout_pods
+      until: rollout_pods.rc == 0
+      retries: 5
+      delay: 20
+
+
+    - name: Show services
+      command:
+        cmd: kubectl --kubeconfig {{ kubeconfig }} -n {{ monitoring_namespace }} get svc
+      changed_when: false
+      register: svc_info
+
+    - name: Print services
+      debug:
+        var: svc_info.stdout_lines
