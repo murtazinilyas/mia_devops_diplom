@@ -1,0 +1,121 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches:
+      - 'main'
+    tags:
+      - 'v*.*.*'
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: cr.yandex
+  REGISTRY_ID: ${{ secrets.YC_REGISTRY_ID }}
+  IMAGE_NAME: mia-devops-diplom-test-site
+  APP_NAME: mia-devops-diplom-test-site
+  K8S_NAMESPACE: default
+  APP_DIR: site
+  MANIFEST_PATH: k8s/deployment.yaml
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha_tag: ${{ steps.meta.outputs.sha_tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set image tags and labels
+        id: meta
+        run: |
+          SHA_TAG=$(echo "${{ github.sha }}" | cut -c1-7)
+          IMAGE="${REGISTRY}/${REGISTRY_ID}/${IMAGE_NAME}"
+          echo "sha_tag=${SHA_TAG}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "tags<<EOF"
+            echo "${IMAGE}:${SHA_TAG}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "labels<<EOF"
+            echo "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+            echo "org.opencontainers.image.revision=${{ github.sha }}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          if [[ "${{ startsWith(github.ref, 'refs/tags/') }}" == "true" ]]; then
+            VERSION=${GITHUB_REF#refs/tags/}
+            echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+            {
+              echo "tags<<EOF"
+              echo "${IMAGE}:${SHA_TAG}"
+              echo "${IMAGE}:${VERSION}"
+              echo "${IMAGE}:latest"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+            {
+              echo "labels<<EOF"
+              echo "org.opencontainers.image.version=${VERSION}"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "version=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Login to Yandex Container Registry
+        env:
+          YC_KEY: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
+        run: |
+          printf '%s' "$YC_KEY" | docker login cr.yandex --username json_key --password-stdin
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ env.APP_DIR }}
+          file: ${{ env.APP_DIR }}/Dockerfile
+          push: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            VERSION=${{ steps.meta.outputs.version }}
+
+  deploy:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG_B64 }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Deploy to Kubernetes
+        run: |
+          VERSION=${GITHUB_REF#refs/tags/}
+          IMAGE="${REGISTRY}/${REGISTRY_ID}/${IMAGE_NAME}"
+          sed -e "s|IMAGE_PLACEHOLDER|${IMAGE}:${VERSION}|g" \
+              -e "s|APP_VERSION|${VERSION}|g" \
+              "${MANIFEST_PATH}" > /tmp/deployment.yaml
+          kubectl apply -f /tmp/deployment.yaml
+          kubectl rollout status deployment/${APP_NAME} \
+            -n ${K8S_NAMESPACE} --timeout=120s
