@@ -798,7 +798,7 @@ spec:
 </details>
 
 Для деплоя создал отдельный ServiceAccount `github-deployer` с минимальными RBAC-правами ([`config/deployer_sa_create.yml`](config/deployer_sa_create.yml)) — он же формирует внешний kubeconfig. 
-Секреты для работы GHA загрузил скриптом [`add_github_action_secrets.sh`](add_github_action_secrets.sh):
+Секреты для работы GHA создал заранее и загрузил скриптом [`add_github_action_secrets.sh`](add_github_action_secrets.sh):
 
 <details>
 <summary> add_github_action_secrets.sh </summary>
