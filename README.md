@@ -17,18 +17,7 @@
 
 ---
 
-## Задание 1. Создание облачной инфраструктуры
-
-**Что нужно сделать**
-
-1. Создать сервисный аккаунт для работы Terraform с инфраструктурой.
-2. Подготовить backend для Terraform — S3-бакет в созданном облачном аккаунте.
-3. Создать VPC с подсетями в разных зонах доступности.
-4. Убедиться, что команды `terraform destroy` и `terraform apply` выполняются без дополнительных ручных действий.
-
----
-
-## Решение 1.
+## Этап 1. Создаю облачную инфраструктуру, устанавливаю и конфигурирую Kubernetes-кластер
 
 Создал сервисные аккаунты с необходимыми правами для работы с Terraform и GitHub Actions:
 
@@ -100,7 +89,7 @@ terraform {
 
 </details>
 
-VPC создаётся с тремя подсетями в разных зонах доступности, статическими публичными IP и группой безопасности:
+[VPC](infra/network.tf) создаётся с тремя подсетями в разных зонах доступности, статическими публичными IP и группой безопасности.
 
 <details>
 <summary> network.tf </summary>
@@ -123,30 +112,80 @@ module "vpc" {
 
 </details>
 
-Выполнил `terraform apply`, инфраструктура создалась без ручных действий:
+ВМ [Master-ноды](infra/master.tf) и [worker-нод](infra/workers.tf) создаются в разных зонах доступности, каждой назначается статический IP-адрес.
 
-![terraform apply](screenshots/terraform_apply_complete.png)
+<details>
+<summary> master.tf </summary>
 
-Стейт основной конфигурации хранится удалённо в бакете:
+```hcl
+module "master_node" {
+  source             = "./vm"
+  env_name           = var.env_name
+  network_id         = module.vpc.network_id
+  nat_ips            = local.master_ips
+  subnet_zones       = module.vpc.zone
+  subnet_ids         = module.vpc.subnet_id
+  subnet_offset      = var.subnet_offset
+  security_group_ids = module.vpc.security_group_ids
+  instance_name      = var.master_name
+  instance_count     = var.master.count
+  instance_cores     = var.master.cores
+  instance_core_fraction = var.master.core_fraction
+  instance_memory    = var.master.ram
+  image_id           = var.image_id
+  public_ip          = true
+  private_key        = var.private_key
 
-![tfstate](screenshots/tfstate.png)
+  metadata = {
+    user-data          = data.template_file.cloudinit.rendered
+    serial-port-enable = 1
+  }
 
----
+}
 
-## Задание 2. Создание Kubernetes кластера
+data template_file "cloudinit" {
+  template = file("./cloud-init.yml")
 
-**Что нужно сделать**
+  vars = {
+    username           = var.username
+    ssh_public_key     = file(var.public_key)
+  }
+}
+```
 
-1. При помощи Terraform подготовить виртуальные машины Compute Cloud для Kubernetes-кластера.
-2. Подготовить ansible-конфигурации (Kubespray).
-3. Задеплоить Kubernetes на подготовленные инстансы.
-4. Обеспечить доступ к ресурсам кластера, чтобы `kubectl get pods --all-namespaces` отрабатывал без ошибок.
+</details>
 
----
+<details>
+<summary> workers.tf </summary>
 
-## Решение 2.
+```hcl
+module "worker_node" {
+  source             = "./vm"
+  env_name           = var.env_name
+  network_id         = module.vpc.network_id
+  nat_ips            = local.worker_ips
+  subnet_zones       = module.vpc.zone
+  subnet_ids         = module.vpc.subnet_id
+  subnet_offset      = var.master.count
+  security_group_ids = module.vpc.security_group_ids
+  instance_name      = var.worker_name
+  instance_count     = var.worker.count
+  image_id           = var.image_id
+  instance_memory    = var.worker.ram
+  public_ip          = true
+  private_key        = var.private_key
 
-Кластер поднимаю через Kubespray. Terraform по шаблону генерирует ansible-inventory и запускает `cluster.yml`:
+  metadata = {
+    user-data          = data.template_file.cloudinit.rendered
+    serial-port-enable = 1
+  }
+
+}
+```
+
+</details>
+
+Kubernetes кластер поднимается через Kubespray. Terraform по шаблону генерирует ansible-inventory и запускает `cluster.yml`:
 
 <details>
 <summary> hosts.tftpl </summary>
@@ -194,66 +233,13 @@ resource "null_resource" "kubespray_install" {
 
 </details>
 
-Получил кластер из одной control-plane ноды и двух worker-нод. Доступ к API-серверу — по публичному адресу мастер-ноды. Кластер развёрнут и настроен:
-
-![Кластер развернут и настроен](screenshots/k8s_deployed_and_configured.png)
-
----
-
-## Задание 3. Создание тестового приложения
-
-**Что нужно сделать**
-
-1. Создать репозиторий с простым приложением, которое будет отдавать статические данные.
-2. Подготовить Dockerfile для создания образа приложения.
-3. Зарегистрировать образ в Container Registry.
-
----
-
-## Решение 3.
-
-Тестовое приложение — сайт «ПК-Мастер» (услуги по ремонту и настройке ПК), лежит в каталоге [`site`](site). Написал Dockerfile на базе nginx:
-
-<details>
-<summary> Dockerfile </summary>
-
-```Dockerfile
-FROM nginx:stable-alpine3.24-perl
-
-WORKDIR /app
-COPY . /usr/share/nginx/html/
-```
-
-</details>
-
-Собрал образ и загрузил его в свой Yandex Container Registry:
-
-![Образ в YCR](screenshots/ycr.png)
-
-Проверил, что приложение отдаёт статику:
-
-![Проверка приложения](screenshots/test_nginx.png)
-
----
-
-## Задание 4. Подготовка системы мониторинга и деплой приложения
-
-**Что нужно сделать**
-
-1. Задеплоить в кластер prometheus, grafana, alertmanager и экспортер основных метрик Kubernetes.
-2. Задеплоить тестовое приложение, отдающее статическую страницу.
-3. Обеспечить доступ к Grafana и приложению по HTTP.
-
----
-
-## Решение 4.
-
 Установку сервисов в кластер автоматизировал ansible-плейбуками, которые запускаются из Terraform по цепочке (`null_resource` + `triggers`):
 
 1. [`config/helm_install.yml`](config/helm_install.yml) — установка Helm на control-plane.
 2. [`config/ingress_install.yml`](config/ingress_install.yml) — установка ingress-nginx.
 3. [`config/monitoring_install.yml`](config/monitoring_install.yml) — установка kube-prometheus-stack (Prometheus, Grafana, Alertmanager, node-exporter, kube-state-metrics).
 4. [`config/test_app_install.yml`](config/test_app_install.yml) — деплой тестового nginx.
+5. [`config/deployer_sa_create.yml`](config/deployer_sa_create.yml) — создание сервисного аккаунта Kubernetes для работы с GitHub Actions.
 
 <details>
 <summary> helm_install.yml </summary>
@@ -600,23 +586,37 @@ COPY . /usr/share/nginx/html/
 
 </details>
 
-Grafana сконфигурирована на работу по подпути `/grafana` (`root_url` + `serve_from_subdomain=false`), доступны готовые дашборды по состоянию кластера:
+Выполнил `terraform apply`, инфраструктура создалась и настроилась без ручных действий:
 
-![Grafana](screenshots/grafana.png)
+![terraform apply](screenshots/terraform_apply_complete.png)
 
----
+Стейт основной конфигурации хранится удалённо в бакете:
 
-## Задание 5. Установка и настройка CI/CD
+![tfstate](screenshots/tfstate.png)
 
-**Что нужно сделать**
+Получил кластер из одной control-plane ноды и двух worker-нод. Доступ к API-серверу — по публичному адресу мастер-ноды. Кластер развёрнут и настроен:
 
-1. Автоматическая сборка docker-образа при коммите в репозиторий с тестовым приложением.
-2. Автоматический деплой нового docker-образа.
-3. При создании тега (например, `v1.0.0`) — сборка с соответствующим label и деплой образа в кластер.
+![Кластер развернут и настроен](screenshots/k8s_deployed_and_configured.png)
 
 ---
 
-## Решение 5.
+## Этап 2. Создание основного приложения
+
+Основной приложение, для сборки в docker-контейнер — сайт «ПК-Мастер» (навайбкодил себе ранее, решил развернуть его имперсонализированную версию без бэкенда в дипломной работе), лежит в каталоге [`site`](site). Написал Dockerfile на базе nginx:
+
+<details>
+<summary> Dockerfile </summary>
+
+```Dockerfile
+FROM nginx:stable-alpine3.24-perl
+
+WORKDIR /app
+COPY . /usr/share/nginx/html/
+```
+
+</details>
+
+## Этап 3. Подготовка CI/CD
 
 CI/CD сделал на GitHub Actions — пайплайн [`.github/workflows/build.yml`](.github/workflows/build.yml). На пуш в `main` собирается образ с тегом по короткому SHA, а на пуш тега `v*.*.*` — дополнительно деплой в кластер:
 
@@ -681,7 +681,124 @@ jobs:
 
 </details>
 
-Для деплоя создал отдельный ServiceAccount `github-deployer` с минимальными RBAC-правами ([`config/deployer_sa_create.yml`](config/deployer_sa_create.yml)) — он же формирует внешний kubeconfig. Секреты загрузил скриптом [`add_github_action_secrets.sh`](add_github_action_secrets.sh):
+Деплой производится с помощью манифеста [deployment.yaml](k8s/deployment.yaml). Разворачивается две реплики приложения, настраивается NodePort-сервис и Ingress на доступ к приложению извне по домену [pc-master-bgm.ru](http://pc-master-bgm.ru) (был куплен мной ранее, в данный момент не использую, у хостинг-провайдера обновил DNS A-запись после получения статического IP master-нодой)
+
+<details>
+<summary> deployment.yaml </summary>
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mia-devops-diplom-test-site
+  labels:
+    app: mia-devops-diplom-test-site
+    version: "APP_VERSION"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: mia-devops-diplom-test-site
+  template:
+    metadata:
+      labels:
+        app: mia-devops-diplom-test-site
+    spec:
+      imagePullSecrets:
+        - name: ycr-cred
+      containers:
+        - name: site
+          image: IMAGE_PLACEHOLDER
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mia-devops-diplom-test-site
+  labels:
+    app: mia-devops-diplom-test-site
+spec:
+  type: NodePort
+  selector:
+    app: mia-devops-diplom-test-site
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 31000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mia-devops-diplom-site
+  namespace: default
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: pc-master-bgm.ru
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: mia-devops-diplom-test-site
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana
+  namespace: monitoring
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: pc-master-bgm.ru
+      http:
+        paths:
+          - path: /grafana(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: prometheus-grafana
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mia-nginx-static
+  namespace: mia-devops-diplom-test-app
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: pc-master-bgm.ru
+      http:
+        paths:
+          - path: /test(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: mia-nginx-static
+                port:
+                  number: 80
+```
+
+</details>
+
+Для деплоя создал отдельный ServiceAccount `github-deployer` с минимальными RBAC-правами ([`config/deployer_sa_create.yml`](config/deployer_sa_create.yml)) — он же формирует внешний kubeconfig. 
+Секреты для работы GHA загрузил скриптом [`add_github_action_secrets.sh`](add_github_action_secrets.sh):
 
 <details>
 <summary> add_github_action_secrets.sh </summary>
@@ -735,13 +852,28 @@ gh secret list
 
 Сборка и деплой отработали:
 
-![CI/CD работает](screenshots/ci-cd_works.png)
-
 ![Сборка и деплой завершены](screenshots/build_and_deploy_complete.png)
+
+Основное приложение задеплоено в кластер и работает:
+
+![Основное приложение задеплоено](screenshots/ci-cd_works.png)
+
+Образ в Yandex Container Registry после отработки CI/CD-пайплайна:
+
+![Образ в YCR](screenshots/ycr.png)
 
 Состояние кластера после CI/CD:
 
 ![Состояние кластера после CI/CD](screenshots/k8s_state_after_ci-cd.png)
+
+Проверил работу тестового статичного сайта, ingress настроен на его выдачу по подпути `/test`:
+
+![Проверка приложения](screenshots/test_nginx.png)
+
+Grafana сконфигурирована на работу по подпути `/grafana` (`root_url` + `serve_from_subdomain=false`):
+
+![Grafana](screenshots/grafana.png)
+
 
 ---
 
@@ -754,7 +886,7 @@ gh secret list
 * установка Helm, ingress-nginx и стека мониторинга автоматизирована Ansible;
 * образ приложения хранится в Yandex Container Registry;
 * CI/CD на GitHub Actions: сборка по коммиту, деплой по тегу;
-* мониторинг Prometheus + Grafana + Alertmanager с дашбордами по кластеру;
+* мониторинг Prometheus + Grafana + Alertmanager;
 * приложение и сервисы опубликованы через ingress-nginx по домену `pc-master-bgm.ru`.
 
 Доступы:
